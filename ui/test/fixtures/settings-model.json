@@ -1,0 +1,30 @@
+[
+ {
+  "advanced": false,
+  "choices": [],
+  "default": "",
+  "description": "The model asked when something has to be written rather than read. Pick one, or name a model of your own reached through Endpoint.",
+  "group": "Model",
+  "is_set": null,
+  "key": "model.name",
+  "label": "Model",
+  "listed": false,
+  "secret": false,
+  "type": "string",
+  "value": "deepseek/deepseek-chat"
+ },
+ {
+  "advanced": false,
+  "choices": [],
+  "default": "",
+  "description": "Your key for that provider. It stays on this machine and is never shown again once saved.",
+  "group": "Model",
+  "is_set": true,
+  "key": "model.api_key",
+  "label": "API key",
+  "listed": false,
+  "secret": true,
+  "type": "string",
+  "value": null
+ }
+]

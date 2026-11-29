@@ -139,6 +139,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/reviews", s.listReviews)
 	mux.HandleFunc("GET /api/reviews/{id}", s.reviewed)
 	mux.HandleFunc("GET /api/browse", s.browse)
+	mux.Handle("/api/specs", s.passThrough())
+	mux.Handle("/api/specs/", s.passThrough())
+	mux.Handle("/api/requirements/", s.passThrough())
 	mux.Handle("/mcp", s.mcp())
 	mux.Handle("/mcp/", s.mcp())
 	// Not method-scoped: Go refuses a "GET /" that is more general than a

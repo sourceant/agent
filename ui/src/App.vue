@@ -1,12 +1,10 @@
 <script setup>
-import { Avatar as UiAvatar, Logo as UiLogo } from '@sourceant/design'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { Avatar as UiAvatar, Logo as UiLogo } from "@sourceant/design";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import {
-  LayoutDashboard,
-  Network,
-  BookOpen,
-  BookOpenCheck,
+  House,
+  ClipboardList,
   Boxes,
   ShieldCheck,
   Settings,
@@ -14,46 +12,51 @@ import {
   Moon,
   Menu,
   X,
-} from 'lucide-vue-next'
-import { createAvatar } from '@dicebear/core'
-import { notionists } from '@dicebear/collection'
-import { useTheme } from '~/composables/useTheme'
-import Finder from '~/components/Finder.vue'
-import Onboarding from '~/components/Onboarding.vue'
+} from "lucide-vue-next";
+import { createAvatar } from "@dicebear/core";
+import { notionists } from "@dicebear/collection";
+import { useTheme } from "~/composables/useTheme";
+import Finder from "~/components/Finder.vue";
+import Onboarding from "~/components/Onboarding.vue";
 
-const { isDark, toggleTheme, restoreTheme } = useTheme()
-const route = useRoute()
-const menuOpen = ref(false)
-const userOpen = ref(false)
+const { isDark, toggleTheme, restoreTheme } = useTheme();
+const route = useRoute();
+const menuOpen = ref(false);
+const userOpen = ref(false);
 
-/* What a machine has. Anything needing another person to act is not here,
- * because nothing on a machine produces one. Reviews are, because the work
- * being read has not been proposed to anybody yet. */
 const navigation = [
-  { name: 'Overview', href: '/', icon: LayoutDashboard },
-  { name: 'Reviews', href: '/reviews', icon: ShieldCheck },
-  { name: 'Skills', href: '/skills', icon: BookOpenCheck },
-  { name: 'Knowledge', href: '/knowledge', icon: BookOpen },
-  { name: 'Graphs', href: '/graph', icon: Network },
-  { name: 'Repositories', href: '/repositories', icon: Boxes },
-  { name: 'Settings', href: '/settings', icon: Settings },
-]
+  { name: "Home", href: "/", icon: House },
+  { name: "Reviews", href: "/reviews", icon: ShieldCheck },
+  { name: "Requirements", href: "/requirements", icon: ClipboardList },
+  { name: "Repositories", href: "/repositories", icon: Boxes },
+  { name: "Settings", href: "/settings", icon: Settings },
+];
+
+/* A page under a section keeps that section lit. */
+const current = (href) =>
+  href === "/"
+    ? route.path === "/"
+    : route.path === href || route.path.startsWith(`${href}/`);
 
 /* Nobody signs in to their own machine, so there is no account to show. The
  * avatar is generated here, from the machine's name, purely so the shell has
  * the shape a person already knows. */
 const avatar = computed(() =>
-  createAvatar(notionists, { seed: location.hostname || 'sourceant', radius: 50 }).toDataUri())
+  createAvatar(notionists, {
+    seed: location.hostname || "sourceant",
+    radius: 50,
+  }).toDataUri(),
+);
 
 function closeDropdowns(event) {
-  if (!event.target.closest('[data-dropdown="user"]')) userOpen.value = false
+  if (!event.target.closest('[data-dropdown="user"]')) userOpen.value = false;
 }
 
 onMounted(() => {
-  restoreTheme()
-  document.addEventListener('click', closeDropdowns)
-})
-onUnmounted(() => document.removeEventListener('click', closeDropdowns))
+  restoreTheme();
+  document.addEventListener("click", closeDropdowns);
+});
+onUnmounted(() => document.removeEventListener("click", closeDropdowns));
 </script>
 
 <template>
@@ -74,7 +77,7 @@ onUnmounted(() => document.removeEventListener('click', closeDropdowns))
             :title="item.name"
             :class="[
               'flex shrink-0 items-center gap-1.5 px-2 py-1 rounded-md text-sm transition-colors 2xl:px-2.5',
-              route.path === item.href
+              current(item.href)
                 ? 'bg-primary/10 text-primary font-medium'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             ]"
@@ -111,7 +114,9 @@ onUnmounted(() => document.removeEventListener('click', closeDropdowns))
             >
               <div class="px-3 py-2 border-b">
                 <p class="text-sm font-medium truncate">This machine</p>
-                <p class="text-xs text-muted-foreground truncate">Nothing here has been shared.</p>
+                <p class="text-xs text-muted-foreground truncate">
+                  Nothing here has been shared.
+                </p>
               </div>
               <RouterLink
                 to="/settings"
@@ -125,8 +130,11 @@ onUnmounted(() => document.removeEventListener('click', closeDropdowns))
                 class="flex items-center gap-2 w-full px-3 py-1.5 text-sm hover:bg-muted transition-colors"
                 @click="toggleTheme"
               >
-                <component :is="isDark ? Sun : Moon" class="h-3.5 w-3.5 text-muted-foreground" />
-                <span>{{ isDark ? 'Light mode' : 'Dark mode' }}</span>
+                <component
+                  :is="isDark ? Sun : Moon"
+                  class="h-3.5 w-3.5 text-muted-foreground"
+                />
+                <span>{{ isDark ? "Light mode" : "Dark mode" }}</span>
               </button>
             </div>
           </Transition>
@@ -153,7 +161,7 @@ onUnmounted(() => document.removeEventListener('click', closeDropdowns))
         :to="item.href"
         :class="[
           'flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors',
-          route.path === item.href
+          current(item.href)
             ? 'bg-primary/10 text-primary font-medium'
             : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         ]"
@@ -168,7 +176,9 @@ onUnmounted(() => document.removeEventListener('click', closeDropdowns))
       <!-- A definite height, not a minimum: a page that fills the space it is
            given has nothing to resolve flex-1 against otherwise, and grows to
            its content instead. Pages taller than this still scroll here. -->
-      <div class="container mx-auto flex h-full flex-col px-4 pb-4 pt-3 lg:px-6 lg:pb-6 lg:pt-4">
+      <div
+        class="flex h-full w-full flex-col px-4 pb-4 pt-3 lg:px-6 lg:pb-6 lg:pt-4"
+      >
         <RouterView />
       </div>
     </main>

@@ -7,10 +7,38 @@ async function call(path, options = {}) {
     headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
   })
   const text = await response.text()
-  const body = text ? JSON.parse(text) : null
-  if (!response.ok) throw new Error(body?.error || `the agent answered ${response.status}`)
-  return body
+  if (!response.ok) throw refusal(response.status, text)
+  return text ? JSON.parse(text) : null
 }
+
+/* Why a request failed, in a sentence. A crash answers with plain text. */
+export function refusal(status, text) {
+  let body = null
+  try {
+    body = text ? JSON.parse(text) : null
+  } catch {
+    body = null
+  }
+  const reason =
+    body?.error ||
+    said(body?.detail) ||
+    (status >= 500 ? 'Something went wrong on this machine. The agent log says what.' : `the agent answered ${status}`)
+  const failure = new Error(reason)
+  failure.status = status
+  return failure
+}
+
+/* The core says why in detail: a sentence, or a list of what failed validation. */
+function said(detail) {
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) return detail.map((one) => one.msg).filter(Boolean).join('; ')
+  return ''
+}
+
+/* Specs come from the core as it serves them, wrapped in data. */
+const data = async (path, options) => (await call(path, options))?.data
+
+const spec = (id) => `/api/specs/${encodeURIComponent(id)}`
 
 const query = (values) =>
   new URLSearchParams(Object.entries(values).filter(([, value]) => value !== '' && value !== false))
@@ -110,6 +138,28 @@ export const api = {
     }),
   reviewed: (id) => call(`/api/reviews/${id}`),
   reviews: (repository = '') => call(`/api/reviews?${query({ repository })}`),
+
+  specs: () => data('/api/specs'),
+  spec: (id) => data(spec(id)),
+  specDocument: (id) => data(`${spec(id)}/document`),
+  approveSpec: (id, revision) =>
+    data(`${spec(id)}/approve?narrate=1`, { method: 'POST', body: JSON.stringify({ revision }) }),
+  narration: (id) => data(`${spec(id)}/narration`),
+  narrate: (id) => data(`${spec(id)}/narration`, { method: 'POST', body: '{}' }),
+  clip: (id, name) => `${spec(id)}/narration/${encodeURIComponent(name)}`,
+  resolveFinding: (id, revision, index, resolution, note = '') =>
+    data(`${spec(id)}/findings/${index}`, {
+      method: 'POST',
+      body: JSON.stringify({ revision, resolution, note }),
+    }),
+  revertSpec: (id, revision) =>
+    data(`${spec(id)}/revert`, { method: 'POST', body: JSON.stringify({ revision }) }),
+  conversation: (id) => data(`${spec(id)}/conversation`),
+  say: async (id, message, attachments = []) =>
+    (await data(`${spec(id)}/conversation`, {
+      method: 'POST',
+      body: JSON.stringify({ message, attachments }),
+    })).messages,
 
   settings: () => call('/api/settings'),
   /* Which models can be named, and whether the key here can use one. Both come
