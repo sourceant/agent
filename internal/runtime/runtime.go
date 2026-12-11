@@ -55,6 +55,11 @@ type Core struct {
 	// UIURL is where the agent serves the screen, so the core can hand out a
 	// link to a review rather than a path.
 	UIURL string `json:"-"`
+	// HostNetwork runs the container on this machine's network, listening on
+	// loopback only. On Linux a container's loopback is its own and the host's
+	// loopback is out of its reach, so neither the agent nor a model server on
+	// this machine could be called back otherwise.
+	HostNetwork bool `json:"-"`
 	// User is the uid:gid a container runs as, for the docker runtime.
 	//
 	// The image has a user of its own, and where that user's id differs from
@@ -138,14 +143,21 @@ func (c *Core) Serve(port int) (string, []string, error) {
 		if image == "" {
 			image = DefaultImage
 		}
-		args := []string{
-			"run", "--rm",
-			"--name", c.containerName,
-			"-p", "127.0.0.1:" + number + ":" + number,
+		args := []string{"run", "--rm", "--name", c.containerName}
+		listen := "0.0.0.0"
+		if c.HostNetwork {
+			args = append(args, "--network", "host")
+			listen = "127.0.0.1"
+		} else {
+			args = append(args, "-p", "127.0.0.1:"+number+":"+number)
 		}
 		if c.DataDir != "" {
 			args = append(args, "-v", c.DataDir+":/data", "-e", "SOURCEANT_HOME=/data")
 		}
+		// A model server on this machine, such as a proxy serving a coding
+		// subscription, is refused by default because a hosted core must not
+		// be pointed at its own network. This core is the person's own.
+		args = append(args, "-e", AllowLocalModels)
 		if c.UIURL != "" {
 			// So a review asked for over MCP can answer with a link somebody
 			// can click, rather than a path they have to assemble.
@@ -153,10 +165,14 @@ func (c *Core) Serve(port int) (string, []string, error) {
 			// And a second address for reaching back. The clickable one is
 			// loopback, which inside a container is the container, so handing
 			// work to the agent needs the host's address instead.
-			args = append(args,
-				"--add-host", "host.docker.internal:host-gateway",
-				"-e", "SOURCEANT_AGENT_URL="+throughTheHost(c.UIURL),
-			)
+			if c.HostNetwork {
+				args = append(args, "-e", "SOURCEANT_AGENT_URL="+c.UIURL)
+			} else {
+				args = append(args,
+					"--add-host", "host.docker.internal:host-gateway",
+					"-e", "SOURCEANT_AGENT_URL="+throughTheHost(c.UIURL),
+				)
+			}
 		}
 		if c.Mount != "" {
 			args = append(args, "-v", c.Mount+":"+c.Mount)
@@ -171,11 +187,33 @@ func (c *Core) Serve(port int) (string, []string, error) {
 		// The image starts a production server by default, so the entry point
 		// is replaced with the command line the agent actually wants.
 		args = append(args, "--entrypoint", "./sourceant", image,
-			"serve", "--host", "0.0.0.0", "--port", number)
+			"serve", "--host", listen, "--port", number)
 		return "docker", args, nil
 	default:
 		return "", nil, fmt.Errorf("runtime %q is neither python nor docker", c.Runtime)
 	}
+}
+
+// AllowLocalModels lets the core call a model server on this machine.
+const AllowLocalModels = "LLM_ALLOW_PRIVATE_ENDPOINTS=true"
+
+// Environment is what the core is started with, on top of the agent's own.
+//
+// A container is told through its arguments. A program on this machine shares
+// the agent's loopback, so the one address is both the link a person clicks and
+// the way back to the agent.
+func (c Core) Environment(base []string) []string {
+	if c.Runtime != Python {
+		return nil
+	}
+	out := append(append([]string{}, base...), AllowLocalModels)
+	if c.UIURL == "" {
+		return out
+	}
+	return append(out,
+		"SOURCEANT_UI_URL="+c.UIURL,
+		"SOURCEANT_AGENT_URL="+c.UIURL,
+	)
 }
 
 // Describe is one line naming what will be started.

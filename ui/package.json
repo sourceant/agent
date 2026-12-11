@@ -9,12 +9,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "vitest run && vite build"
   },
   "dependencies": {
     "@dicebear/collection": "^9.2.2",
     "@dicebear/core": "^9.2.2",
-    "@sourceant/design": "github:sourceant/design#1a403b6",
+    "@sourceant/design": "github:sourceant/design#abba717",
     "@tailwindcss/typography": "^0.5.20",
     "3d-force-graph": "^1.80.0",
     "class-variance-authority": "^0.7.1",
@@ -23,6 +24,7 @@
     "force-graph": "^1.51.4",
     "lucide-vue-next": "^0.563.0",
     "markdown-it": "^15.0.1",
+    "shiki": "^4.4.3",
     "tailwind-merge": "^3.4.0",
     "three-spritetext": "^1.10.0",
     "vue": "^3.5.13",
@@ -33,6 +35,7 @@
     "autoprefixer": "^10.4.24",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "vitest": "^3.2.4"
   }
 }

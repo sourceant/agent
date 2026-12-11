@@ -587,6 +587,24 @@ type Review struct {
 	Verdicts  []Verdict     `json:"verdicts"`
 	// The review itself, as opposed to what the skills made of it.
 	Read Read `json:"review"`
+	// Each approved requirement the change touches, and whether it still holds.
+	Requirements []Judged `json:"requirements"`
+}
+
+// Judged is one requirement a review read the change against.
+type Judged struct {
+	ID      string   `json:"id"`
+	Text    string   `json:"text"`
+	Verdict string   `json:"verdict"`
+	Files   []string `json:"files"`
+	Reason  string   `json:"reason"`
+}
+
+// Outcome is what a list of reviews says about one without its findings.
+type Outcome struct {
+	Ready  bool `json:"ready"`
+	Judged bool `json:"judged"`
+	Breaks int  `json:"breaks"`
 }
 
 // Ask is what to review and how.
@@ -615,6 +633,8 @@ type Reading struct {
 	Started    string `json:"started"`
 	Finished   string `json:"finished"`
 	Review     Review `json:"review"`
+	// Set on a list, where the review itself is left out.
+	Outcome *Outcome `json:"outcome,omitempty"`
 	// Where to send somebody who was handed this by an agent.
 	Path string `json:"path"`
 }

@@ -1,10 +1,13 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { Plus, ArrowRight } from 'lucide-vue-next'
 import { Button as UiButton, Modal as UiModal } from '@sourceant/design'
 import SettingsPanel from '~/components/SettingsPanel.vue'
 import FolderPicker from '~/components/FolderPicker.vue'
 import { useRepositories } from '~/composables/useRepositories'
+import { api } from '~/api'
+import { modelChosen } from '~/specs'
 
 /* What a machine needs before any of this is useful: somewhere to read, and,
  * for the parts that propose rather than read, a model to ask.
@@ -15,6 +18,7 @@ import { useRepositories } from '~/composables/useRepositories'
 
 const REMEMBERED = 'sourceant-onboarded'
 
+const router = useRouter()
 const { repositories, fetchRepositories } = useRepositories()
 const open = ref(false)
 const step = ref('folder')
@@ -39,7 +43,11 @@ onMounted(async () => {
     asked = null
   }
   if (asked) return
-  await fetchRepositories()
+  // A link into a spec or a review lands on it, not behind this box.
+  await router.isReady()
+  if (router.currentRoute.value.path !== '/') return
+  const [, settings] = await Promise.all([fetchRepositories(), api.settings().catch(() => [])])
+  if (repositories.value.length && modelChosen(settings)) return remember()
   step.value = repositories.value.length ? 'model' : 'folder'
   open.value = true
 })

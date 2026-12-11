@@ -40,6 +40,11 @@ func (s *Server) mcp() http.Handler {
 		if !strings.HasPrefix(r.URL.Path, "/mcp") {
 			r.URL.Path = "/mcp" + r.URL.Path
 		}
+		// The core mounts MCP at /mcp/ and redirects /mcp there, naming its
+		// own port. A client following that would leave the agent behind.
+		if r.URL.Path == "/mcp" {
+			r.URL.Path = "/mcp/"
+		}
 	}
 	return proxy
 }
