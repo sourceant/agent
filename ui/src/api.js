@@ -140,13 +140,13 @@ export const api = {
   reviews: (repository = '') => call(`/api/reviews?${query({ repository })}`),
 
   specs: () => data('/api/specs'),
-  spec: (id) => data(spec(id)),
-  specDocument: (id) => data(`${spec(id)}/document`),
+  spec: (id, revision = '') => data(`${spec(id)}?${query({ revision })}`),
+  specDocument: (id, revision = '') => data(`${spec(id)}/document?${query({ revision })}`),
   approveSpec: (id, revision) =>
     data(`${spec(id)}/approve?narrate=1`, { method: 'POST', body: JSON.stringify({ revision }) }),
-  narration: (id) => data(`${spec(id)}/narration`),
-  narrate: (id) => data(`${spec(id)}/narration`, { method: 'POST', body: '{}' }),
-  clip: (id, name) => `${spec(id)}/narration/${encodeURIComponent(name)}`,
+  narration: (id, revision = '') => data(`${spec(id)}/narration?${query({ revision })}`),
+  narrate: (id, revision = '') => data(`${spec(id)}/narration?${query({ revision })}`, { method: 'POST', body: '{}' }),
+  clip: (id, name, revision = '') => `${spec(id)}/narration/${encodeURIComponent(name)}?${query({ revision })}`,
   resolveFinding: (id, revision, index, resolution, note = '') =>
     data(`${spec(id)}/findings/${index}`, {
       method: 'POST',
