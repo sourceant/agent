@@ -61,3 +61,14 @@ describe('whether a model is chosen', () => {
     expect(modelChosen([])).toBe(false)
   })
 })
+
+describe('a spec changed since approval', () => {
+  it('reads as changed in the list once nothing fails, and still needs somebody', async () => {
+    const { default: changed } = await import('./fixtures/specs-changed-http.json')
+    const overview = changed.changed_list.data[0]
+    expect(overview.changed).toBe(true)
+    const passing = { ...overview, summary: { ...overview.summary, not_met: 0 } }
+    expect(standing(passing)).toEqual({ tone: 'warning', text: 'Changed since approval' })
+    expect(needsYou([], [passing]).map((one) => one.text)).toEqual(['Changed since approval'])
+  })
+})

@@ -1,14 +1,6 @@
+import { standing } from '@sourceant/design/specs/model'
 
-/* One spec in a list, in a sentence: what it needs, else where it stands. */
-export function standing(overview) {
-  if (!overview.ok) return { tone: 'danger', text: 'Does not compile' }
-  if (!overview.approved) return { tone: 'warning', text: 'Waiting for approval' }
-  const failing = overview.summary?.not_met ?? 0
-  if (failing) return { tone: 'danger', text: `${failing} failing` }
-  if (overview.changed) return { tone: 'warning', text: 'Changed since approval' }
-  const met = overview.summary?.met ?? 0
-  return { tone: met ? 'success' : 'neutral', text: `${met} of ${overview.requirements} met` }
-}
+export { standing }
 
 /* A review in one line. Not ready when a skill blocks it or it breaks an
  * approved requirement; those are the two things that stop work here. */

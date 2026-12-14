@@ -13,33 +13,33 @@ import {
   Tabs,
 } from "@sourceant/design";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import { CheckCircle2, ClipboardList, MessageSquare } from "lucide-vue-next";
 import {
-  CheckCircle2,
-  CircleHelp,
-  ClipboardList,
-  MessageSquare,
-  Play,
-} from "lucide-vue-next";
-import {
-  STATUS_LABEL,
-  STATUS_MEANING,
-  STATUS_TONE,
+  STATE_LABEL,
+  STATE_MEANING,
+  STATE_TONE,
   SpecAssistant as Assistant,
-  SpecCode as Code,
   SpecDocument,
-  SpecFinding as Finding,
   SpecPlayer as Player,
+  SpecRequirements,
+  SpecReview,
+  SpecStanding,
+  SpecVoice,
   approval,
-  filters as filtersOf,
-  openFindings,
-  shown as shownOf,
+  fromApproval,
+  historical,
+  openCount,
+  stateOf,
 } from "@sourceant/design/specs";
 import { api } from "~/api";
 
-
 const route = useRoute();
+const router = useRouter();
 const id = computed(() => String(route.params.id ?? ""));
+const revision = computed(() =>
+  typeof route.query.revision === "string" ? route.query.revision : "",
+);
 
 const spec = ref(null);
 const documentView = ref(null);
@@ -69,43 +69,32 @@ const narration = ref(null);
 let listening = 0;
 const voiced = computed(() =>
   narration.value?.state === "ready" &&
-  narration.value.revision === spec.value?.current_revision
+  narration.value.revision === spec.value?.revision
     ? narration.value
     : null,
 );
-const clip = (name) => Promise.resolve(api.clip(id.value, name));
+const clip = (name) =>
+  Promise.resolve(api.clip(id.value, name, revision.value));
 const approved = computed(() => Boolean(spec.value?.approved_revision));
+const readonly = computed(() => historical(spec.value));
+const state = computed(() => stateOf(spec.value));
 const why = computed(() => approval(spec.value));
-const open = computed(() => openFindings(spec.value?.review?.findings));
 const talk = {
   conversation: (id) => api.conversation(id),
   say: (id, body, attachments) => api.say(id, body, attachments),
   revert: (id, revision) => api.revertSpec(id, revision),
 };
-const questions = computed(() => ir.value?.questions ?? []);
 const findings = computed(() => spec.value?.review?.findings ?? []);
 const errors = computed(() =>
   (ir.value?.diagnostics ?? []).filter((one) => one.severity === "error"),
 );
-const chips = computed(() => filtersOf(ir.value, approved.value));
-const rows = computed(() => shownOf(ir.value, filter.value));
 const tabs = computed(() => [
   { id: "flow", label: "Flow" },
   { id: "requirements", label: "Requirements" },
-  {
-    id: "open",
-    label: "Open",
-    count: open.value.length + questions.value.length || undefined,
-  },
+  { id: "open", label: "Open", count: openCount(spec.value) || undefined },
   { id: "document", label: "Document" },
   { id: "source", label: "Source" },
 ]);
-const DOT = {
-  success: "bg-success",
-  danger: "bg-destructive",
-  warning: "bg-warning",
-  neutral: "bg-muted-foreground",
-};
 
 watch(tab, (value) =>
   window.history.replaceState(window.history.state, "", `#${value}`),
@@ -113,23 +102,31 @@ watch(tab, (value) =>
 
 async function listen() {
   clearTimeout(listening);
-  narration.value = await api.narration(id.value).catch(() => null);
+  narration.value = await api
+    .narration(id.value, revision.value)
+    .catch(() => null);
   if (narration.value?.state === "running") listening = setTimeout(listen, 3000);
 }
 
 async function narrate() {
-  narration.value = await api.narrate(id.value).catch((error) => ({
-    state: "failed",
-    error: error.message,
-  }));
+  narration.value = await api
+    .narrate(id.value, revision.value)
+    .catch((error) => ({ state: "failed", error: error.message }));
   if (narration.value?.state === "running") listening = setTimeout(listen, 3000);
+}
+
+function voice(action) {
+  if (action === "settings") router.push("/settings?group=Voice");
+  else narrate();
 }
 
 async function load() {
   try {
-    spec.value = await api.spec(id.value);
+    spec.value = await api.spec(id.value, revision.value);
     listen();
-    documentView.value = await api.specDocument(id.value).catch(() => null);
+    documentView.value = await api
+      .specDocument(id.value, revision.value)
+      .catch(() => null);
     failed.value = "";
     missing.value = false;
   } catch (error) {
@@ -147,12 +144,14 @@ async function changed(detail) {
 }
 
 async function approve() {
-  if (!spec.value || busy.value || why.value) return;
+  if (!spec.value || busy.value || why.value || readonly.value) return;
   busy.value = true;
   acted.value = "";
   try {
-    await api.approveSpec(id.value, spec.value.current_revision);
+    const done = await api.approveSpec(id.value, spec.value.current_revision);
     await load();
+    if (done?.narration && done.narration.state !== "running")
+      narration.value = done.narration;
   } catch (error) {
     acted.value = error.message;
   } finally {
@@ -162,7 +161,7 @@ async function approve() {
 
 async function contest(finding) {
   const index = findings.value.indexOf(finding);
-  if (index < 0 || busy.value) return;
+  if (index < 0 || busy.value || readonly.value) return;
   busy.value = true;
   try {
     spec.value = await api.resolveFinding(
@@ -193,6 +192,7 @@ const fix = (finding) =>
   ask(`Fix this finding on ${finding.target}: ${finding.text}`);
 const answer = (question) =>
   ask(`Let's answer this open question: ${question.text}`);
+const review = () => ask("Have fresh readers review this revision.");
 
 onMounted(() => {
   media = window.matchMedia("(min-width: 1024px)");
@@ -204,7 +204,7 @@ onUnmounted(() => {
   media?.removeEventListener("change", measure);
   clearTimeout(listening);
 });
-watch(id, () => {
+watch([id, revision], () => {
   loading.value = true;
   load();
 });
@@ -222,11 +222,8 @@ watch(id, () => {
       <h1 class="min-w-0 truncate text-lg font-semibold" :title="id">
         {{ spec?.title ?? id }}
       </h1>
-      <UiBadge
-        v-if="spec"
-        :variant="spec.state === 'approved' ? 'success' : 'secondary'"
-      >
-        {{ spec.state === "approved" ? "Approved" : "Draft" }}
+      <UiBadge v-if="spec" :variant="STATE_TONE[state]" :title="STATE_MEANING[state]">
+        {{ STATE_LABEL[state] }}
       </UiBadge>
       <Status
         v-if="errors.length"
@@ -243,7 +240,7 @@ watch(id, () => {
       />
       <div v-if="spec" class="ml-auto flex items-center gap-2">
         <UiButton
-          v-if="!wide"
+          v-if="!wide && !readonly"
           size="sm"
           variant="outline"
           @click="talking = true"
@@ -251,7 +248,7 @@ watch(id, () => {
           <MessageSquare class="mr-2 h-4 w-4" />Ask
         </UiButton>
         <UiButton
-          v-if="spec.state !== 'approved'"
+          v-if="spec.state !== 'approved' && !readonly"
           size="sm"
           :disabled="busy || !!why"
           :title="why || undefined"
@@ -271,16 +268,18 @@ watch(id, () => {
     <Loading v-else-if="loading" label="Opening the spec" />
     <template v-else>
       <Notice v-if="acted" tone="danger">{{ acted }}</Notice>
-      <Notice v-if="spec && spec.state !== 'approved' && why" tone="warning">
-        {{ why }} before it can be approved. Nothing here checks code until it
-        is.
-      </Notice>
-      <Notice v-else-if="spec && spec.state !== 'approved'" tone="info">
-        Read it, then approve. Once approved, reviews and test runs check code
-        against these requirements.
-      </Notice>
+      <SpecStanding :spec="spec">
+        <template v-if="readonly" #actions>
+          <RouterLink :to="`/requirements/${id}`"
+            ><UiButton size="sm" variant="outline">Latest</UiButton></RouterLink
+          >
+        </template>
+      </SpecStanding>
 
-      <div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div
+        class="grid min-h-0 flex-1 gap-4"
+        :class="readonly ? '' : 'lg:grid-cols-[minmax(0,1fr)_400px]'"
+      >
         <Empty v-if="missing || !ir" title="No spec by that name">
           <template #icon><ClipboardList class="h-8 w-8" /></template>
           Describe what <span class="font-mono">{{ id }}</span> should do to the
@@ -294,25 +293,13 @@ watch(id, () => {
         </Empty>
         <div v-else class="flex min-h-0 flex-col gap-3">
           <div class="min-h-0 flex-1 overflow-y-auto">
-            <Notice
-              v-if="tab === 'flow' && narration?.state === 'running'"
-              tone="info"
+            <SpecVoice
+              v-if="tab === 'flow'"
+              :narration="narration"
+              :offers="['settings', 'narrate', 'retry']"
               class="mb-3"
-            >
-              Voicing the films. Voice plays once every line is recorded.
-            </Notice>
-            <Notice
-              v-else-if="tab === 'flow' && narration?.state === 'failed'"
-              tone="warning"
-              class="mb-3"
-            >
-              {{ narration.error }}
-              <template #actions
-                ><UiButton size="sm" variant="outline" @click="narrate"
-                  >Retry</UiButton
-                ></template
-              >
-            </Notice>
+              @act="voice"
+            />
             <Player
               v-if="tab === 'flow'"
               v-model:scenario="scenario"
@@ -321,115 +308,25 @@ watch(id, () => {
               :clip="clip"
             />
 
-            <section v-else-if="tab === 'requirements'" class="space-y-3">
-              <div
-                class="flex flex-wrap gap-1.5"
-                role="group"
-                aria-label="Status"
-              >
-                <button
-                  v-for="one in chips"
-                  :key="one.id"
-                  type="button"
-                  :aria-pressed="filter === one.id"
-                  :title="STATUS_MEANING[one.id]"
-                  class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-xs transition-colors"
-                  :class="
-                    filter === one.id
-                      ? 'border-foreground/30 bg-muted font-medium'
-                      : 'hover:bg-muted/50'
-                  "
-                  @click="filter = one.id"
-                >
-                  <span
-                    v-if="one.tone"
-                    class="h-2 w-2 rounded-full"
-                    :class="DOT[one.tone]"
-                    aria-hidden="true"
-                  />
-                  {{ one.label
-                  }}<span class="text-muted-foreground">{{ one.count }}</span>
-                </button>
-              </div>
-              <UiCard class="divide-y">
-                <div
-                  v-for="one in rows"
-                  :key="one.id"
-                  class="grid gap-x-6 gap-y-1.5 px-4 py-3 text-sm md:grid-cols-[1fr_auto] md:items-start"
-                >
-                  <div class="min-w-0 space-y-1.5">
-                    <p class="font-mono text-xs text-muted-foreground">
-                      {{ one.id }}
-                    </p>
-                    <p>{{ one.text }}</p>
-                    <div
-                      v-if="one.scenarios?.length"
-                      class="flex flex-wrap gap-1"
-                    >
-                      <button
-                        v-for="name in one.scenarios"
-                        :key="name"
-                        type="button"
-                        :title="`Play ${name}`"
-                        class="inline-flex h-6 items-center gap-1 rounded-full bg-primary/10 px-2 font-mono text-[11px] text-primary hover:bg-primary/20"
-                        @click="play(name)"
-                      >
-                        <Play class="h-3 w-3" aria-hidden="true" />{{ name }}
-                      </button>
-                    </div>
-                    <Code :requirement="one" :approved="approved" />
-                  </div>
-                  <span :title="STATUS_MEANING[one.status]">
-                    <Status
-                      :tone="STATUS_TONE[one.status]"
-                      :label="STATUS_LABEL[one.status]"
-                    />
-                  </span>
-                </div>
-                <p
-                  v-if="!rows.length"
-                  class="px-4 py-6 text-center text-sm text-muted-foreground"
-                >
-                  None here. Choose All to see every requirement.
-                </p>
-              </UiCard>
-            </section>
+            <SpecRequirements
+              v-else-if="tab === 'requirements'"
+              v-model:filter="filter"
+              :ir="ir"
+              :approved="approved"
+              :earlier="fromApproval(spec)"
+              @play="play"
+            />
 
-            <section v-else-if="tab === 'open'" class="space-y-3">
-              <Empty
-                v-if="!open.length && !questions.length"
-                title="Nothing open"
-                compact
-              >
-                Fresh readers found nothing on this revision and the spec asks
-                no questions.
-              </Empty>
-              <div
-                v-for="question in questions"
-                :key="question.id"
-                class="flex gap-3 rounded-xl border p-3"
-              >
-                <CircleHelp
-                  class="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                  aria-hidden="true"
-                />
-                <p class="min-w-0 flex-1 text-sm leading-6">
-                  {{ question.text }}
-                </p>
-                <UiButton size="sm" class="h-7" @click="answer(question)"
-                  >Answer</UiButton
-                >
-              </div>
-              <Finding
-                v-for="finding in findings"
-                :key="`${finding.target}-${finding.text}`"
-                :finding="finding"
-                :ir="ir"
-                :busy="busy"
-                @fix="fix(finding)"
-                @contest="contest(finding)"
-              />
-            </section>
+            <SpecReview
+              v-else-if="tab === 'open'"
+              :spec="spec"
+              :busy="busy"
+              :readonly="readonly"
+              @fix="fix"
+              @contest="contest"
+              @answer="answer"
+              @review="review"
+            />
 
             <UiCard v-else-if="tab === 'source'" class="overflow-hidden py-2">
               <CodeView
@@ -443,7 +340,7 @@ watch(id, () => {
               v-else
               :ir="ir"
               :title="spec.title"
-              :revision="spec.current_revision"
+              :revision="spec.revision"
               :markdown="documentView?.markdown"
               @play="play"
             />
@@ -451,7 +348,7 @@ watch(id, () => {
         </div>
 
         <Assistant
-          v-if="wide"
+          v-if="wide && !readonly"
           :id="id"
           ref="assistant"
           :spec="spec"
