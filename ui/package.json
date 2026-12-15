@@ -15,7 +15,7 @@
   "dependencies": {
     "@dicebear/collection": "^9.2.2",
     "@dicebear/core": "^9.2.2",
-    "@sourceant/design": "github:sourceant/design#abba717",
+    "@sourceant/design": "github:sourceant/design#f7a028d",
     "@tailwindcss/typography": "^0.5.20",
     "3d-force-graph": "^1.80.0",
     "class-variance-authority": "^0.7.1",
