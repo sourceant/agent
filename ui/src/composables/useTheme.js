@@ -24,7 +24,8 @@ export function useTheme() {
       } catch {
         stored = null
       }
-      apply(stored !== 'light')
+      if (stored === 'dark' || stored === 'light') return apply(stored === 'dark')
+      apply(window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true)
     },
   }
 }

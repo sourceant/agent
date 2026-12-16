@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	goruntime "runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -55,6 +56,7 @@ func run() error {
 	// rather than a path they have to assemble. The agent serves the screen, so
 	// it is the only thing that knows this.
 	installed.UIURL = "http://" + cfg.Listen
+	installed.HostNetwork = goruntime.GOOS == "linux"
 	name, args, err := installed.Serve(port)
 	if err != nil {
 		return err
@@ -63,6 +65,7 @@ func run() error {
 	supervisor := supervise.New(supervise.Options{
 		Name:        name,
 		Args:        args,
+		Env:         installed.Environment(os.Environ()),
 		Ready:       client.Healthy,
 		ReadyWithin: 60 * time.Second,
 		Output:      os.Stderr,

@@ -1,0 +1,158 @@
+{
+ "id": "296666a63cdf4233b0b48964dcd73af2",
+ "repository": "sourceant/sourceant",
+ "status": "done",
+ "title": "Check the branch base fix",
+ "error": "",
+ "started": "2026-11-27T16:48:16.626791+00:00",
+ "finished": "2026-11-27T16:48:16.626780+00:00",
+ "review": {
+  "ready": false,
+  "note": "",
+  "base": "e01aa84a05ebc2a465d19b4e08336dae2b26dea6",
+  "where": {
+   "path": "/work/sourceant",
+   "branch": "fix/flaky-ci",
+   "against": "feat/flowspec-compiler",
+   "base": "e01aa84a05ebc2a465d19b4e08336dae2b26dea6",
+   "commits": 2
+  },
+  "changed": [
+   {
+    "path": "src/core/requirements/junit.py",
+    "change": "added",
+    "patch": "diff --git a/src/core/requirements/junit.py b/src/core/requirements/junit.py\nnew file mode 100644\nindex 0000000..cfb81de\n--- /dev/null\n+++ b/src/core/requirements/junit.py\n@@ -0,0 +1,46 @@\n+\"\"\"Which requirements a JUnit report proves or disproves.\n+\n+A test names the requirements it checks, either as a `requirement` property\n+(pytest's `record_property(\"requirement\", \"FR-Invite.send\")`) or as `[ID]` in\n+its name. A test that names none is not counted for any requirement.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import re\n+from xml.etree import ElementTree\n+\n+PROPERTY_NAMES = frozenset({\"requirement\", \"requirements\"})\n+IN_NAME = re.compile(r\"\\[([A-Za-z][\\w.-]*)\\]\")\n+\n+\n+def _named(case) -> list[str]:\n+    ids = []\n+    for prop in case.iter(\"property\"):\n+        if prop.get(\"name\") in PROPERTY_NAMES:\n+            ids += [one.strip() for one in (prop.get(\"value\") or \"\").split(\",\")]\n+    ids += IN_NAME.findall(case.get(\"name\") or \"\")\n+    return [one for one in dict.fromkeys(ids) if one]\n+\n+\n+def outcomes(xml: str) -> list[dict]:\n+    \"\"\"One outcome per requirement: failed when any test naming it failed.\"\"\"\n+    root = ElementTree.fromstring(xml)\n+    by_id: dict[str, dict] = {}\n+    for case in root.iter(\"testcase\"):\n+        if case.find(\"skipped\") is not None:\n+            continue\n+        # Errors are infrastructure flakes, not the code under test.\n+        failed = case.find(\"failure\") is not None\n+        test = \"::\".join(\n+            part for part in (case.get(\"classname\"), case.get(\"name\")) if part\n+        )\n+        for requirement_id in _named(case):\n+            entry = by_id.setdefault(\n+                requirement_id,\n+                {\"requirement_id\": requirement_id, \"outcome\": \"passed\", \"tests\": []},\n+            )\n+            entry[\"tests\"].append(test)\n+            if failed and len(entry[\"tests\"]) == 1:\n+                entry[\"outcome\"] = \"failed\"\n+    return list(by_id.values())\n"
+   }
+  ],
+  "commits": [
+   {
+    "sha": "dab70f9338bb46ee192ee14c85c7d77877f03c4c",
+    "author": "local",
+    "at": "2026-11-25T15:47:56+01:00",
+    "subject": "fix: Stop flaky tests failing requirements",
+    "body": ""
+   },
+   {
+    "sha": "a93af72f28967fe92311ff4e2065bc7ba68aec35",
+    "author": "local",
+    "at": "2026-11-25T15:47:56+01:00",
+    "subject": "feat: Read requirement outcomes from JUnit",
+    "body": ""
+   }
+  ],
+  "skills": [],
+  "knowledge": [],
+  "verdicts": [
+   {
+    "skill": "nfebe-review",
+    "passed": true,
+    "note": "The guidance describes a review procedure rather than requirements the change must follow, so it does not apply to this new file.",
+    "findings": []
+   },
+   {
+    "skill": "nfebe-test",
+    "passed": false,
+    "note": "The change adds production code without any tests that exercise it through the boundary a real user hits.",
+    "findings": [
+     {
+      "detail": "This module exposes a public `outcomes` function that parses JUnit XML and returns requirement outcomes, but no test file exercises this function. The guidance requires writing tests that drive through the user's boundary\u2014here, calling `outcomes()` with real JUnit XML samples.",
+      "severity": "blocking",
+      "path": "src/core/requirements/junit.py",
+      "line": 26
+     },
+     {
+      "detail": "The regex pattern `IN_NAME` and `PROPERTY_NAMES` define external shapes (JUnit XML structure, pytest property conventions) but the change includes no test samples captured from actual pytest output or JUnit XML. Tests must use REAL samples, not fabricated XML.",
+      "severity": "blocking",
+      "path": "src/core/requirements/junit.py",
+      "line": 12
+     },
+     {
+      "detail": "The `_named` helper function parses properties and extracts IDs from test names, but there's no test demonstrating it correctly handles real pytest `record_property` output or parameterized test names with `[ID]` markers.",
+      "severity": "blocking",
+      "path": "src/core/requirements/junit.py",
+      "line": 16
+     },
+     {
+      "detail": "The logic for handling skipped tests (line 31) and errors vs failures (line 33) makes assumptions about JUnit XML structure that must be verified against actual test framework output, not asserted without evidence.",
+      "severity": "blocking",
+      "path": "src/core/requirements/junit.py",
+      "line": 31
+     }
+    ]
+   },
+   {
+    "skill": "global.md",
+    "passed": true,
+    "note": "The change adds a new Python module with no commit message, PR, or other deliverable text to check against the guidance.",
+    "findings": []
+   }
+  ],
+  "review": {
+   "verdict": "REQUEST_CHANGES",
+   "summary": {
+    "overview": "This change introduces a JUnit XML parser that extracts requirement test outcomes. Requirements are identified from test properties or bracketed IDs in test names. Each requirement is marked as passed or failed based on associated test results, with skipped tests ignored and errors not counted as failures.",
+    "key_improvements": [
+     "Enables automated requirement verification from JUnit test reports.",
+     "Supports multiple naming conventions for linking tests to requirements."
+    ],
+    "minor_suggestions": [],
+    "critical_issues": [
+     "Only the first test for a requirement sets its outcome to failed; subsequent failing tests are ignored. All failures should be counted, so remove the length check."
+    ]
+   },
+   "suggestions": [
+    {
+     "path": "src/core/requirements/junit.py",
+     "start_line": 44,
+     "end_line": 44,
+     "side": "RIGHT",
+     "comment": "Only the first test for a requirement sets its outcome to failed; subsequent failing tests are ignored. All failures should be counted, so remove the length check.",
+     "category": "BUG",
+     "existing_code": "+            if failed and len(entry[\"tests\"]) == 1:\n+                entry[\"outcome\"] = \"failed\"",
+     "suggested_code": "            if failed:\n                entry[\"outcome\"] = \"failed\""
+    }
+   ],
+   "notes": {},
+   "execution": null
+  },
+  "requirements": [
+   {
+    "id": "FR-Verify.mark_failed",
+    "text": "If some test naming a requirement failed, the SourceAnt shall mark each requirement whose tests failed as not met, judged one requirement at a time, and report IDs it does not know as unknown.",
+    "verdict": "breaks",
+    "files": [
+     "src/core/requirements/junit.py"
+    ],
+    "reason": "The code only marks a requirement as failed when the first test fails (line 44: `if failed and len(entry[\"tests\"]) == 1`), ignoring subsequent failing tests. This contradicts marking each requirement whose tests failed, as a requirement with multiple failing tests would only be marked failed if the first test to run failed."
+   },
+   {
+    "id": "FR-Verify.judge_all",
+    "text": "The SourceAnt shall judge every named requirement on its own, marking each one met when all its tests passed and not met otherwise, whatever the other requirements' tests did.",
+    "verdict": "breaks",
+    "files": [
+     "src/core/requirements/junit.py"
+    ],
+    "reason": "The logic fails to correctly judge requirements when multiple tests fail, because the condition `len(entry[\"tests\"]) == 1` prevents marking a requirement as failed after the first test is recorded. A requirement should be marked not met when any of its tests failed, but this implementation ignores failures after the first test."
+   },
+   {
+    "id": "FR-Verify.read_report",
+    "text": "The CLI shall send each named requirement with its tests and outcome.",
+    "verdict": "holds",
+    "files": [
+     "src/core/requirements/junit.py"
+    ],
+    "reason": "The function returns outcomes with requirement_id, outcome, and tests for each named requirement found in the JUnit XML, fulfilling the requirement to send each named requirement with its tests and outcome."
+   },
+   {
+    "id": "FR-Verify.mark_met",
+    "text": "The SourceAnt shall mark the requirement met, whatever the other requirements' tests did.",
+    "verdict": "holds",
+    "files": [
+     "src/core/requirements/junit.py"
+    ],
+    "reason": "Requirements are initialized with outcome 'passed' (line 41) and remain marked as met when no failures occur for that requirement, independent of other requirements' test results."
+   }
+  ]
+ },
+ "path": "/reviews/296666a63cdf4233b0b48964dcd73af2"
+}

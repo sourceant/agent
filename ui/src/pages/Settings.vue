@@ -78,7 +78,7 @@ onMounted(async () => {
     // Opened from somewhere that knows which group it wants, such as a screen
     // saying no model is configured.
     const asked = String(route.query.group ?? '')
-    if (groups.value.includes(asked)) tab.value = asked
+    if (groups.value.includes(asked) || asked === MCP) tab.value = asked
   } catch (error) {
     problem.value = error.message
   }

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -253,5 +254,34 @@ func TestNothingTheCoreSaysAboutAReviewIsDroppedInTransit(t *testing.T) {
 	}
 	if got := suggestions[0].ExistingCode; got != "was" {
 		t.Fatalf("got existing code %q, want was", got)
+	}
+}
+
+func TestARequirementAReviewBreaksSurvivesTheTrip(t *testing.T) {
+	captured := fixture(t, "review-requirements.json")
+	client := serving(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/api/local/reviews/75550ec703624d93aefee267893f5c98": func(w http.ResponseWriter, r *http.Request) {
+			w.Write(captured)
+		},
+	})
+
+	read, err := client.Reviewed(context.Background(), "75550ec703624d93aefee267893f5c98")
+	if err != nil {
+		t.Fatalf("reading a review: %v", err)
+	}
+
+	if read.Review.Ready {
+		t.Error("a review that breaks requirements read as ready")
+	}
+	if got := len(read.Review.Requirements); got != 5 {
+		t.Fatalf("got %d requirement verdicts, want 5", got)
+	}
+	first := read.Review.Requirements[0]
+	if first.ID != "FR-Verify.mark_failed" || first.Verdict != "breaks" || first.Reason == "" || len(first.Files) == 0 {
+		t.Errorf("got %+v", first)
+	}
+	encoded, _ := json.Marshal(read)
+	if !strings.Contains(string(encoded), `"verdict":"breaks"`) {
+		t.Error("the verdict was dropped on the way out")
 	}
 }

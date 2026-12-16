@@ -151,3 +151,56 @@ func TestDockerLaunchesOnTheSamePortHaveDifferentOwners(t *testing.T) {
 		t.Fatalf("container ownership overlaps: %q and %q", firstName, secondName)
 	}
 }
+
+func TestAPythonCoreIsToldWhereItsPagesAre(t *testing.T) {
+	core := Core{Runtime: Python, Command: "sourceant", UIURL: "http://127.0.0.1:8930"}
+
+	got := core.Environment([]string{"HOME=/home/you"})
+
+	want := []string{
+		"HOME=/home/you",
+		"LLM_ALLOW_PRIVATE_ENDPOINTS=true",
+		"SOURCEANT_UI_URL=http://127.0.0.1:8930",
+		"SOURCEANT_AGENT_URL=http://127.0.0.1:8930",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if (Core{Runtime: Docker, UIURL: "http://127.0.0.1:8930"}).Environment(nil) != nil {
+		t.Error("a container is told through its arguments, not the agent's environment")
+	}
+}
+
+func TestACoreOnThisMachineMayUseAModelServerOnThisMachine(t *testing.T) {
+	core := Core{Runtime: Docker, Image: "core:test"}
+	_, args, err := core.Serve(9031)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(args, " "), "-e "+AllowLocalModels) {
+		t.Errorf("the container is not allowed a local model server: %q", args)
+	}
+	if !slices.Contains(Core{Runtime: Python, Command: "sourceant"}.Environment(nil), AllowLocalModels) {
+		t.Error("the python core is not allowed a local model server")
+	}
+}
+
+func TestOnTheHostNetworkTheCoreListensOnLoopbackAndReachesTheAgentThere(t *testing.T) {
+	core := Core{Runtime: Docker, Image: "core:test", UIURL: "http://127.0.0.1:8930", HostNetwork: true}
+
+	_, args, err := core.Serve(9031)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := strings.Join(args, " ")
+	for _, want := range []string{"--network host", "--host 127.0.0.1", "SOURCEANT_AGENT_URL=http://127.0.0.1:8930"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("%q is missing from %q", want, line)
+		}
+	}
+	for _, unwanted := range []string{"-p ", "0.0.0.0", "host.docker.internal"} {
+		if strings.Contains(line, unwanted) {
+			t.Errorf("%q should not be in %q", unwanted, line)
+		}
+	}
+}
